@@ -430,6 +430,9 @@ pub struct Editor {
     pub focused: bool,
     pub entity_creator: EntityCreator,
     pub update_loop_state: UpdateLoopState,
+    /// Updates still owed to a wake-up sent from another thread through an `EventLoopProxy`
+    /// (for example by a tool talking to the editor while its window is unfocused).
+    pub wake_frames: u32,
     pub is_suspended: bool,
     pub scene_node_context_menu: Rc<RefCell<SceneNodeContextMenu>>,
     pub widget_context_menu: Rc<RefCell<WidgetContextMenu>>,
@@ -830,6 +833,7 @@ impl Editor {
             focused: true,
             entity_creator,
             update_loop_state: UpdateLoopState::default(),
+            wake_frames: 0,
             is_suspended: false,
             scene_node_context_menu,
             widget_context_menu,
@@ -2695,6 +2699,7 @@ impl Editor {
 
     pub fn is_active(&self) -> bool {
         self.settings.general.keep_editor_active
+            || self.wake_frames > 0
             || (!self.update_loop_state.is_suspended()
             && (self.focused || !self.settings.general.suspend_unfocused_editor)
             // Keep the editor active if user holds any mouse button.
@@ -2793,6 +2798,10 @@ impl Editor {
                     }
                     Event::Resumed => {
                         self.on_resumed(event_loop);
+                    }
+                    Event::UserEvent(()) => {
+                        // Another thread woke the editor: run a few updates even if unfocused.
+                        self.wake_frames = 3;
                     }
                     Event::Suspended => {
                         self.on_suspended();
@@ -3075,6 +3084,7 @@ fn update(editor: &mut Editor, loop_controller: ApplicationLoopController) -> f3
     if !editor.is_in_preview_mode() {
         editor.update_loop_state.decrease_counter();
     }
+    editor.wake_frames = editor.wake_frames.saturating_sub(1);
 
     if loop_controller.exiting() {
         // Kill any active child process on exit.

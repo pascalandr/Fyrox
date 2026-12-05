@@ -437,7 +437,7 @@ fyroxed_base = {{ workspace = true }}
 
 [features]
 default = ["{name}", "fyroxed_base/default"]
-dylib = ["fyroxed_base/dylib_engine"]
+dylib = ["fyroxed_base/dylib_engine", "fyroxed_base/backend_opengl"]
 "#,
         ),
     )?;
